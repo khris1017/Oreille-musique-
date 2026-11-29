@@ -69,17 +69,34 @@ function rankKeys(h){const r=[];for(let m=0;m<2;m++)for(let pc=0;pc<12;pc++){con
 const relOf=k=>k.m?{pc:(k.pc+3)%12,m:0}:{pc:(k.pc+9)%12,m:1};
 const same=(a,b)=>a&&b&&a.pc===b.pc&&a.m===b.m;
 
+// Chroma depuis un spectre (magnitudes linéaires) : marche aussi avec musique + voix
+function chromaFromMag(mag,sr,size){const c=new Array(12).fill(0),P=[];let mx=0;
+  for(let k=2;k<mag.length-1;k++){const f=k*sr/size;if(f<80)continue;if(f>2500)break;
+    const m=mag[k];if(m<=mag[k-1]||m<mag[k+1])continue; // pics seulement
+    P.push([f,m]);if(m>mx)mx=m}
+  const pk=P.filter(p=>p[1]>mx*0.05);
+  for(const [f,m] of pk){if(f>1500)continue;
+    // une harmonique (x2, x3, x4, x5) d'une note plus grave ne compte presque pas : évite de confondre Do et Sol
+    const harm=pk.some(([g,n])=>g<f*0.9&&n>=m*0.3&&[2,3,4,5].some(h=>Math.abs(f/(g*h)-1)<0.025));
+    const midi=69+12*Math.log2(f/440);c[((Math.round(midi)%12)+12)%12]+=harm?m*0.1:m}
+  const s=c.reduce((a,b)=>a+b,0);return s>0?c.map(x=>x/s):null}
+
 // Moteur : on lui donne une hauteur (ou null) toutes les ~20 ms
 function Engine(){
   const E={};
-  E.reset=()=>{E.events=[];E.cents=0;E.nC=0;E.cur=null;E.silence=0;E.t=0;E.firstT=null;E.best=null;E.bestSince=0;
+  E.reset=()=>{E.events=[];E.chroma=[];E.cents=0;E.nC=0;E.cur=null;E.silence=0;E.t=0;E.firstT=null;E.best=null;E.bestSince=0;
     E.shown=null;E.sure=false;E.cand=null;E.candSince=0;E.margin=0;E.live=null;E.lastRank=0};
   E.reset();
   const WIN=20000,MIN_HOLD=80,LONG=400,PHRASE_GAP=150;
   function endNote(bySilence){const n=E.cur;if(!n)return;
     if(n.dur>=MIN_HOLD){if(n.dur>LONG)E.events.push({t:E.t,pc:n.pc,w:n.dur});if(bySilence)E.events.push({t:E.t,pc:n.pc,w:n.dur})}
     E.cur=null}
-  E.hist=()=>{const h=new Array(12).fill(0);const lim=E.t-WIN;E.events=E.events.filter(e=>e.t>=lim);for(const e of E.events)h[e.pc]+=e.w;return h};
+  E.hist=()=>{const hv=new Array(12).fill(0),hc=new Array(12).fill(0);const lim=E.t-WIN;
+    E.events=E.events.filter(e=>e.t>=lim);E.chroma=E.chroma.filter(e=>e.t>=lim);
+    for(const e of E.events)hv[e.pc]+=e.w;for(const e of E.chroma)for(let i=0;i<12;i++)hc[i]+=e.v[i];
+    const sv=hv.reduce((a,b)=>a+b,0),sc=hc.reduce((a,b)=>a+b,0);
+    return hv.map((x,i)=>(sv?x/sv:0)+(sc?hc[i]/sc:0))};
+  E.pushChroma=v=>{if(!v)return;if(E.firstT===null)E.firstT=E.t;E.chroma.push({t:E.t,v})};
   E.push=(f,dt)=>{E.t+=dt;
     if(f){if(E.firstT===null)E.firstT=E.t;
       const midi=69+12*Math.log2(f/440);let dev=midi-Math.round(midi);
@@ -94,7 +111,7 @@ function Engine(){
   E.decide=()=>{const h=E.hist(),distinct=h.filter(x=>x>0).length;E.distinct=distinct;
     if(E.firstT===null)return;
     const listen=E.t-E.firstT;
-    if(listen<2000||distinct<3){return}
+    if(listen<2000||distinct<4){return}
     // gamme jouée au piano = tonalité majeure (une tonalité mineure donne sa gamme majeure, mêmes notes)
     const rk=rankKeys(h),g=k=>k.m?(k.pc+3)%12:k.pc,top=rk[0];
     const second=rk.find(k=>g(k)!==g(top));E.margin=top.r-second.r;
@@ -112,11 +129,11 @@ function Engine(){
 {
 const $=id=>document.getElementById(id);
 const eng=Engine();let ac=null,stream=null,an=null,timer=null,start=0,lastT=0;
-const N=2048,buf=new Float32Array(N);
+const N=2048,buf=new Float32Array(N);let an2=null,fb=null,mg=null,lvl=0;
 function render(){const s=eng.state();
   $('time').textContent=Math.round((performance.now()-start)/1000)+' s';
   const pct=Math.max(0,Math.min(100,Math.round(s.margin/0.2*100)));
-  if(!s.shown){$('st').textContent=s.listen>0?'J’écoute… continue à chanter':'J’écoute…';$('st').className='';$('bar').style.width='0';$('conf').textContent='Sûreté 0 %';return}
+  if(!s.shown){$('st').textContent=lvl<3?'Je n’entends rien : rapproche le téléphone':'J’entends ('+lvl+' %)… continue';$('st').className='';$('bar').style.width='0';$('conf').textContent='Sûreté 0 %';return}
   const k=s.shown;
   $('key').textContent=NOTES_FR[k.pc];
   $('mode').textContent='Gamme de '+NOTES_FR[k.pc]+' ('+NOTES_EN[k.pc]+')';
@@ -126,14 +143,18 @@ function render(){const s=eng.state();
 }
 function tick(){const now=performance.now(),dt=Math.min(100,now-lastT);lastT=now;
   an.getFloatTimeDomainData(buf);let rms=0;for(let i=0;i<N;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/N);
-  let f=null;if(rms>0.008){const y=yin(buf,ac.sampleRate);if(y&&y.clarity>=0.8&&y.f>=70&&y.f<=1000)f=y.f}
-  eng.push(f,dt);render()}
+  lvl=Math.min(100,Math.round(rms*1500));
+  eng.push(null,dt); // la gamme vient du spectre complet (voix + piano), plus fiable qu'une note isolée
+  if(rms>0.002&&++cc%3===0){an2.getFloatFrequencyData(fb);for(let i=0;i<fb.length;i++)mg[i]=Math.pow(10,fb[i]/20);eng.pushChroma(chromaFromMag(mg,ac.sampleRate,an2.fftSize))}
+  render()}
+let cc=0;
 async function startMic(){$('err').textContent='';
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('err').textContent='Micro indisponible : ouvre l’appli depuis son lien https.';return}
   try{
     stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
-    an=ac.createAnalyser();an.fftSize=N;an.smoothingTimeConstant=0;ac.createMediaStreamSource(stream).connect(an);
+    an=ac.createAnalyser();an.fftSize=N;an.smoothingTimeConstant=0;const src=ac.createMediaStreamSource(stream);src.connect(an);
+    an2=ac.createAnalyser();an2.fftSize=8192;an2.smoothingTimeConstant=0.3;src.connect(an2);fb=new Float32Array(an2.frequencyBinCount);mg=new Float32Array(an2.frequencyBinCount);
     start=lastT=performance.now();timer=setInterval(tick,20);
     $('go').textContent='Stop';$('go').classList.add('on');$('st').textContent='J’écoute…';$('st').className='';
   }catch(e){$('err').textContent=e&&e.name==='NotAllowedError'?'Autorise le micro dans les réglages du navigateur.':'Impossible d’ouvrir le micro.';stopMic()}}
