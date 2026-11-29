@@ -69,40 +69,56 @@ function rankKeys(h){const r=[];for(let m=0;m<2;m++)for(let pc=0;pc<12;pc++){con
 const relOf=k=>k.m?{pc:(k.pc+3)%12,m:0}:{pc:(k.pc+9)%12,m:1};
 const same=(a,b)=>a&&b&&a.pc===b.pc&&a.m===b.m;
 
-// Chroma depuis un spectre (magnitudes linéaires) : marche aussi avec musique + voix
-function chromaFromMag(mag,sr,size){const c=new Array(12).fill(0),P=[];let mx=0;
-  for(let k=2;k<mag.length-1;k++){const f=k*sr/size;if(f<80)continue;if(f>2500)break;
-    const m=mag[k];if(m<=mag[k-1]||m<mag[k+1])continue; // pics seulement
-    P.push([f,m]);if(m>mx)mx=m}
-  const pk=P.filter(p=>p[1]>mx*0.05);
-  for(const [f,m] of pk){if(f>1500)continue;
-    // une harmonique (x2, x3, x4, x5) d'une note plus grave ne compte presque pas : évite de confondre Do et Sol
-    const harm=pk.some(([g,n])=>g<f*0.9&&n>=m*0.3&&[2,3,4,5].some(h=>Math.abs(f/(g*h)-1)<0.025));
-    const midi=69+12*Math.log2(f/440);c[((Math.round(midi)%12)+12)%12]+=harm?m*0.1:m}
-  const s=c.reduce((a,b)=>a+b,0);return s>0?c.map(x=>x/s):null}
+// Chroma depuis un spectre (magnitudes linéaires) : marche avec piano + voix, téléphone à distance.
+// Somme des harmoniques : chaque note candidate récupère l'énergie de ses harmoniques (x1..x8),
+// et n'est gardée que si sa fondamentale ou son octave (x2) est vraiment présente.
+// Ainsi l'écho aigu d'un Ré (son La, son Fa#) n'est pas pris pour une autre note.
+let TUNE=0; // accordage estimé (en demi-tons) : chanteur un peu trop haut ou trop bas
+function chromaFromMag(mag,sr,size){
+  const bw=sr/size,n=mag.length;let mx=0;
+  for(let k=3;k<n&&k*bw<5000;k++)if(mag[k]>mx)mx=mag[k];
+  if(mx<=0)return null;
+  // estimation de l'accordage à partir des pics forts (moyenne circulaire de l'écart au demi-ton)
+  {let cx=0,cy=0;for(let k=3;k<n-1&&k*bw<1500;k++){const m=mag[k];if(m<mx*0.2||m<=mag[k-1]||m<mag[k+1])continue;
+    const den=mag[k-1]-2*m+mag[k+1],d=den?0.5*(mag[k-1]-mag[k+1])/den:0,f=(k+d)*bw;if(f<80)continue;
+    const ph=2*Math.PI*(69+12*Math.log2(f/440));cx+=m*Math.cos(ph);cy+=m*Math.sin(ph)}
+   if(cx||cy){const dev=Math.atan2(cy,cx)/(2*Math.PI);let diff=dev-TUNE;diff-=Math.round(diff);TUNE+=0.08*diff;TUNE-=Math.round(TUNE)}}
+  const pm=f=>{const lo=Math.max(1,Math.floor(f*0.977/bw)),hi=Math.min(n-1,Math.ceil(f*1.023/bw));let m=0;for(let k=lo;k<=hi;k++)if(mag[k]>m)m=mag[k];return m/mx};
+  const sal=new Float32Array(97);
+  for(let m=40;m<=96;m++){const f0=440*Math.pow(2,(m-69+TUNE)/12);
+    const a1=pm(f0),a2=f0*2<5000?pm(f0*2):0;if(Math.max(a1,a2)<0.12)continue;
+    let s=0;for(let h=1;h<=8;h++){const f=f0*h;if(f>5000)break;s+=Math.pow(0.84,h-1)*pm(f)}
+    sal[m]=s}
+  // ne garder que les notes qui dominent leurs voisines et ne sont pas une harmonique d'une note plus grave plus forte
+  const c=new Array(12).fill(0);
+  for(let m=40;m<=96;m++){const v=sal[m];if(!v)continue;
+    if(v<sal[m-1]||v<sal[m+1]||0)continue;
+    let sub=false;for(const d of [12,19,24,28,31]){const g=m-d;if(g>=40&&sal[g]>=v*0.8){sub=true;break}}
+    if(sub)continue;
+    c[m%12]+=v}
+  const t=c.reduce((x,y)=>x+y,0);return t>0?c.map(x=>x/t):null}
 
 // Moteur : on lui donne une hauteur (ou null) toutes les ~20 ms
 function Engine(){
   const E={};
-  E.reset=()=>{E.events=[];E.chroma=[];E.cents=0;E.nC=0;E.cur=null;E.silence=0;E.t=0;E.firstT=null;E.best=null;E.bestSince=0;
+  E.reset=()=>{TUNE=0;E.events=[];E.ends=[];E.chroma=[];E.cents=0;E.nC=0;E.cur=null;E.silence=0;E.t=0;E.firstT=null;E.best=null;E.bestSince=0;
     E.shown=null;E.sure=false;E.cand=null;E.candSince=0;E.margin=0;E.live=null;E.lastRank=0};
   E.reset();
   const WIN=20000,MIN_HOLD=80,LONG=400,PHRASE_GAP=150;
   function endNote(bySilence){const n=E.cur;if(!n)return;
-    if(n.dur>=MIN_HOLD){if(n.dur>LONG)E.events.push({t:E.t,pc:n.pc,w:n.dur});if(bySilence)E.events.push({t:E.t,pc:n.pc,w:n.dur})}
+    if(n.dur>=MIN_HOLD){if(n.dur>LONG)E.events.push({t:E.t,pc:n.pc,w:n.dur});if(bySilence)E.ends.push({t:E.t,pc:n.pc,w:Math.min(n.dur,1500)})}
     E.cur=null}
   E.hist=()=>{const hv=new Array(12).fill(0),hc=new Array(12).fill(0);const lim=E.t-WIN;
     E.events=E.events.filter(e=>e.t>=lim);E.chroma=E.chroma.filter(e=>e.t>=lim);
     for(const e of E.events)hv[e.pc]+=e.w;for(const e of E.chroma)for(let i=0;i<12;i++)hc[i]+=e.v[i];
     const sv=hv.reduce((a,b)=>a+b,0),sc=hc.reduce((a,b)=>a+b,0);
-    return hv.map((x,i)=>(sv?x/sv:0)+(sc?hc[i]/sc:0))};
+    return hv.map((x,i)=>sc?hc[i]/sc:0)};
   E.pushChroma=v=>{if(!v)return;if(E.firstT===null)E.firstT=E.t;E.chroma.push({t:E.t,v})};
-  E.push=(f,dt)=>{E.t+=dt;
-    if(f){if(E.firstT===null)E.firstT=E.t;
-      const midi=69+12*Math.log2(f/440);let dev=midi-Math.round(midi);
-      // calibration d'accordage (moyenne glissante de l'écart)
-      E.nC=Math.min(E.nC+1,200);E.cents+=(dev*100-E.cents)/E.nC;
-      const pc=((Math.round(midi-E.cents/100)%12)+12)%12;E.live=pc;E.silence=0;
+  // pc : note claire (0-11), -1 = son pas clair (accords), null = silence
+  E.push=(pc,dt)=>{E.t+=dt;
+    if(pc!==null&&pc<0){E.silence=0;endNote(false);E.live=null}
+    else if(pc!==null){if(E.firstT===null)E.firstT=E.t;
+      E.live=pc;E.silence=0;
       if(E.cur&&E.cur.pc===pc){E.cur.dur+=dt}else{endNote(false);E.cur={pc,dur:dt,counted:0}}
       if(E.cur.dur>=MIN_HOLD){const add=E.cur.counted?dt:E.cur.dur;E.cur.counted=1;E.events.push({t:E.t,pc,w:add})}
     }else{E.silence+=dt;E.live=null;if(E.cur&&E.silence>=PHRASE_GAP)endNote(true)}
@@ -113,7 +129,18 @@ function Engine(){
     const listen=E.t-E.firstT;
     if(listen<2000||distinct<4){return}
     // gamme jouée au piano = tonalité majeure (une tonalité mineure donne sa gamme majeure, mêmes notes)
-    const rk=rankKeys(h),g=k=>k.m?(k.pc+3)%12:k.pc,top=rk[0];
+    // fins de phrase : la note où la chantre se repose est souvent la note de base de la gamme
+    const lim=E.t-WIN;E.ends=E.ends.filter(e=>e.t>=lim);const ev=new Array(12).fill(0);let es=0;for(const e of E.ends){ev[e.pc]+=e.w;es+=e.w}
+    const rk=rankKeys(h),tot=h.reduce((x,y)=>x+y,0)||1;
+    for(const k of rk){
+      // une note bien présente qui n'est pas dans la gamme élimine cette tonalité (ex. Do naturel => pas Ré majeur)
+      const sc=k.m?[0,2,3,5,7,8,10,11]:[0,2,4,5,7,9,11];let out=0;
+      for(let i=0;i<12;i++)if(!sc.includes((i-k.pc+12)%12))out+=h[i];
+      k.r-=1.5*out/tot;
+      // fin de phrase sur la note de base de la gamme (ou sur sa 6e, pour les chants tristes)
+      if(es){const gg=k.m?(k.pc+3)%12:k.pc;k.r+=0.25*(ev[gg]+0.5*ev[(gg+9)%12])/es}}
+    rk.sort((a,b)=>b.r-a.r);
+    const g=k=>k.m?(k.pc+3)%12:k.pc,top=rk[0];
     const second=rk.find(k=>g(k)!==g(top));E.margin=top.r-second.r;
     const gam={pc:g(top),m:0};
     if(!same(gam,E.best)){E.best=gam;E.bestSince=E.t}
@@ -144,10 +171,14 @@ function render(){const s=eng.state();
 function tick(){const now=performance.now(),dt=Math.min(100,now-lastT);lastT=now;
   an.getFloatTimeDomainData(buf);let rms=0;for(let i=0;i<N;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/N);
   lvl=Math.min(100,Math.round(rms*1500));
-  eng.push(null,dt); // la gamme vient du spectre complet (voix + piano), plus fiable qu'une note isolée
-  if(rms>0.002&&++cc%3===0){an2.getFloatFrequencyData(fb);for(let i=0;i<fb.length;i++)mg[i]=Math.pow(10,fb[i]/20);eng.pushChroma(chromaFromMag(mg,ac.sampleRate,an2.fftSize))}
+  peak=Math.max(rms,peak*0.995);const quiet=rms<0.002||rms<0.2*peak;
+  if(quiet)lastPc=null;
+  else if(++cc%3===0){an2.getFloatFrequencyData(fb);for(let i=0;i<fb.length;i++)mg[i]=Math.pow(10,fb[i]/20);
+    const c=chromaFromMag(mg,ac.sampleRate,an2.fftSize);eng.pushChroma(c);
+    if(c){const mxv=Math.max(...c);lastPc=mxv>=0.6?c.indexOf(mxv):-1}}
+  eng.push(lastPc,dt);
   render()}
-let cc=0;
+let cc=0,peak=0,lastPc=null;
 async function startMic(){$('err').textContent='';
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('err').textContent='Micro indisponible : ouvre l’appli depuis son lien https.';return}
   try{
@@ -161,7 +192,7 @@ async function startMic(){$('err').textContent='';
 function stopMic(){clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(ac)try{ac.close()}catch(_){}ac=null;
   $('go').textContent='Écouter';$('go').classList.remove('on');if(!eng.state().shown){$('st').textContent='Appuie sur Écouter';$('st').className=''}}
 $('go').onclick=()=>timer?stopMic():startMic();
-$('rst').onclick=()=>{eng.reset();start=performance.now();$('key').textContent='—';$('mode').textContent='';
+$('rst').onclick=()=>{eng.reset();peak=0;lastPc=null;start=performance.now();$('key').textContent='—';$('mode').textContent='';
   $('bar').style.width='0';$('conf').textContent='Sûreté 0 %';  $('st').textContent=timer?'J’écoute…':'Appuie sur Écouter';$('st').className=''};
 }
 </script>
