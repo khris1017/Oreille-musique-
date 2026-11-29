@@ -32,11 +32,9 @@ button:focus-visible{outline:3px solid var(--wait);outline-offset:3px}
 <main>
   <div id="key">—</div>
   <div id="mode"></div>
-  <div id="rel"></div>
   <div id="st">Appuie sur Écouter</div>
   <div class="meter" id="meter"><i id="bar"></i></div>
   <div class="info"><span id="conf">Sûreté 0 %</span><span id="time">0 s</span></div>
-  <div id="note">Note chantée : —</div>
   <button id="go">Écouter</button>
   <button id="rst">Nouveau morceau</button>
   <div id="err" role="alert"></div>
@@ -97,9 +95,11 @@ function Engine(){
     if(E.firstT===null)return;
     const listen=E.t-E.firstT;
     if(listen<2000||distinct<3){return}
-    const rk=rankKeys(h),top=rk[0],rel=relOf(top);
-    const second=rk.find(k=>!same(k,top)&&!same(k,rel));E.margin=top.r-second.r;
-    if(!same(top,E.best)){E.best={pc:top.pc,m:top.m};E.bestSince=E.t}
+    // gamme jouée au piano = tonalité majeure (une tonalité mineure donne sa gamme majeure, mêmes notes)
+    const rk=rankKeys(h),g=k=>k.m?(k.pc+3)%12:k.pc,top=rk[0];
+    const second=rk.find(k=>g(k)!==g(top));E.margin=top.r-second.r;
+    const gam={pc:g(top),m:0};
+    if(!same(gam,E.best)){E.best=gam;E.bestSince=E.t}
     const held=E.t-E.bestSince;
     if(!E.sure){E.shown=E.best;if(held>=1500&&E.margin>=0.08)E.sure=true}
     else if(!same(E.best,E.shown)){if(held>=3000&&E.margin>=0.08)E.shown=E.best}
@@ -115,13 +115,11 @@ const eng=Engine();let ac=null,stream=null,an=null,timer=null,start=0,lastT=0;
 const N=2048,buf=new Float32Array(N);
 function render(){const s=eng.state();
   $('time').textContent=Math.round((performance.now()-start)/1000)+' s';
-  $('note').textContent='Note chantée : '+(s.live===null?'—':NOTES_FR[s.live]);
   const pct=Math.max(0,Math.min(100,Math.round(s.margin/0.2*100)));
   if(!s.shown){$('st').textContent=s.listen>0?'J’écoute… continue à chanter':'J’écoute…';$('st').className='';$('bar').style.width='0';$('conf').textContent='Sûreté 0 %';return}
-  const k=s.shown,r=relOf(k);
+  const k=s.shown;
   $('key').textContent=NOTES_FR[k.pc];
-  $('mode').textContent=NOTES_EN[k.pc]+(k.m?'m':'')+' · '+(k.m?'mineur':'majeur');
-  $('rel').textContent='ou '+NOTES_FR[r.pc]+(r.m?' mineur':' majeur');
+  $('mode').textContent='Gamme de '+NOTES_FR[k.pc]+' ('+NOTES_EN[k.pc]+')';
   $('st').textContent=s.sure?'Tonalité sûre ✓':'Première idée…';$('st').className=s.sure?'ok':'wait';
   $('meter').classList.toggle('ok',s.sure);$('bar').style.width=(s.sure?Math.max(pct,70):Math.min(pct,69))+'%';
   $('conf').textContent='Sûreté '+(s.sure?Math.max(pct,70):Math.min(pct,69))+' %';
@@ -142,9 +140,8 @@ async function startMic(){$('err').textContent='';
 function stopMic(){clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(ac)try{ac.close()}catch(_){}ac=null;
   $('go').textContent='Écouter';$('go').classList.remove('on');if(!eng.state().shown){$('st').textContent='Appuie sur Écouter';$('st').className=''}}
 $('go').onclick=()=>timer?stopMic():startMic();
-$('rst').onclick=()=>{eng.reset();start=performance.now();$('key').textContent='—';$('mode').textContent='';$('rel').textContent='';
-  $('bar').style.width='0';$('conf').textContent='Sûreté 0 %';$('note').textContent='Note chantée : —';
-  $('st').textContent=timer?'J’écoute…':'Appuie sur Écouter';$('st').className=''};
+$('rst').onclick=()=>{eng.reset();start=performance.now();$('key').textContent='—';$('mode').textContent='';
+  $('bar').style.width='0';$('conf').textContent='Sûreté 0 %';  $('st').textContent=timer?'J’écoute…':'Appuie sur Écouter';$('st').className=''};
 }
 </script>
 </body></html>
