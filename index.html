@@ -1,595 +1,227 @@
-<!doctype html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#8c1d3a">
 <title>Oreille musicale</title>
 <style>
-  :root {
-    --bordeaux: #8c1d3a;
-    --bordeaux-dark: #6e1229;
-    --bg: #faf6f4;
-    --card: #ffffff;
-    --text: #23161a;
-    --muted: #7a6a6e;
-    --line: #eadfe1;
-    --orange: #d97100;
-    --orange-bg: #fff1e0;
-    --green: #1d8a3f;
-    --green-bg: #e5f6ea;
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; }
-  body {
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    display: flex; justify-content: center;
-  }
-  main {
-    width: 100%; max-width: 480px; min-height: 100%;
-    padding: calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
-    display: flex; flex-direction: column; gap: 16px;
-  }
-  h1 { margin: 0; font-size: 1.25rem; color: var(--bordeaux); text-align: center; letter-spacing: .02em; }
-  .card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 24px;
-    padding: 20px 16px; text-align: center; box-shadow: 0 4px 18px rgba(140, 29, 58, .07);
-  }
-  .status {
-    display: inline-block; padding: 6px 16px; border-radius: 999px;
-    font-weight: 700; font-size: 1.05rem; background: #f1eced; color: var(--muted);
-  }
-  .status.idea { background: var(--orange-bg); color: var(--orange); }
-  .status.sure { background: var(--green-bg); color: var(--green); }
-  .key {
-    font-size: clamp(5rem, 30vw, 9rem); font-weight: 800; line-height: 1.05;
-    color: var(--bordeaux); margin: 10px 0 2px; min-height: 1.05em;
-  }
-  .key.idea { color: var(--orange); }
-  .sub { font-size: 1.6rem; font-weight: 700; min-height: 1.3em; }
-  .rel { font-size: 1.05rem; color: var(--muted); margin-top: 4px; min-height: 1.3em; }
-  .meter-head { display: flex; justify-content: space-between; font-weight: 700; font-size: 1.05rem; margin-bottom: 8px; }
-  .bar { height: 18px; background: #f0e6e8; border-radius: 999px; overflow: hidden; }
-  .fill { height: 100%; width: 0%; background: var(--orange); border-radius: 999px; transition: width .15s linear, background .3s; }
-  .fill.sure { background: var(--green); }
-  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 14px; font-size: 1.15rem; }
-  .row b { color: var(--bordeaux); font-size: 1.5rem; }
-  .tuning { font-size: .9rem; color: var(--muted); margin-top: 6px; text-align: left; min-height: 1.2em; }
-  .actions { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: auto; }
-  .listen {
-    width: 168px; height: 168px; border-radius: 50%; border: none;
-    background: var(--bordeaux); color: #fff; font-size: 1.6rem; font-weight: 800;
-    box-shadow: 0 10px 28px rgba(140, 29, 58, .35); cursor: pointer; touch-action: manipulation;
-  }
-  .listen:active { transform: scale(.97); }
-  .listen.on { background: var(--bordeaux-dark); animation: pulse 1.4s ease-in-out infinite; }
-  @keyframes pulse {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(140, 29, 58, .45); }
-    50% { box-shadow: 0 0 0 18px rgba(140, 29, 58, 0); }
-  }
-  .reset {
-    width: 100%; min-height: 60px; border-radius: 18px; border: 2px solid var(--bordeaux);
-    background: transparent; color: var(--bordeaux); font-size: 1.2rem; font-weight: 700; cursor: pointer;
-    touch-action: manipulation;
-  }
-  .reset:active { background: #f6e9ec; }
-  .msg { min-height: 1.4em; margin: 0; text-align: center; color: #b3261e; font-weight: 600; }
-</style>
-</head>
-<body>
+:root{--bg:#faf6ee;--ink:#22161b;--mute:#6d5a60;--felt:#8c1d3a;--ok:#1f8a4c;--wait:#d9822b;--line:#e7ddd2}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:24px 18px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:18px;margin:0;color:var(--felt);letter-spacing:.02em}
+main{display:flex;flex-direction:column;align-items:center;width:100%;max-width:420px}
+#key{font-size:clamp(64px,22vw,120px);font-weight:800;line-height:1;color:var(--felt);margin-top:10px;min-height:1em}
+#mode{font-size:24px;font-weight:600;margin-top:6px;min-height:1.4em}
+#rel{font-size:16px;color:var(--mute);min-height:1.4em}
+#st{font-weight:700;font-size:18px;margin:16px 0 8px;min-height:1.4em;color:var(--mute)}
+#st.wait{color:var(--wait)}#st.ok{color:var(--ok)}
+.meter{width:100%;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--wait);transition:width .2s,background .2s}
+.meter.ok i{background:var(--ok)}
+.info{display:flex;justify-content:space-between;width:100%;font-size:14px;color:var(--mute);margin-top:6px}
+#note{font-size:20px;margin-top:18px;min-height:1.4em}
+#go{width:190px;height:190px;border-radius:50%;border:0;background:var(--felt);color:#fff;font-size:24px;font-weight:800;margin-top:22px;box-shadow:0 12px 30px -12px #8c1d3a;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#go.on{background:#c2385a;animation:p 1.4s ease-in-out infinite}
+@keyframes p{50%{transform:scale(.95)}}
+@media(prefers-reduced-motion:reduce){#go.on{animation:none}}
+#rst{min-height:48px;padding:0 22px;border-radius:24px;border:1px solid var(--mute);background:transparent;color:var(--ink);font-size:16px;font-weight:600;margin-top:18px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--wait);outline-offset:3px}
+#err{color:#b3261e;font-weight:600;min-height:1.4em;margin-top:10px}
+</style></head><body>
+<h1>Oreille musicale</h1>
 <main>
-  <h1>Oreille musicale</h1>
-
-  <section class="card" aria-live="polite">
-    <div id="status" class="status">Prêt</div>
-    <div id="key" class="key">—</div>
-    <div id="keyEn" class="sub">&nbsp;</div>
-    <div id="rel" class="rel">Appuie sur « Écouter » et chante</div>
-  </section>
-
-  <section class="card">
-    <div class="meter-head"><span>Sûreté</span><span id="pct">0 %</span></div>
-    <div class="bar"><div id="fill" class="fill"></div></div>
-    <div class="row">
-      <span>Note chantée : <b id="live">—</b></span>
-      <span id="secs">0,0 s</span>
-    </div>
-    <div id="tuning" class="tuning"></div>
-  </section>
-
-  <div class="actions">
-    <button id="listen" class="listen" type="button">Écouter</button>
-    <button id="reset" class="reset" type="button">Nouveau morceau</button>
-    <p id="msg" class="msg" role="alert"></p>
-  </div>
+  <div id="key">—</div>
+  <div id="mode"></div>
+  <div id="st">Appuie sur Écouter</div>
+  <div class="meter" id="meter"><i id="bar"></i></div>
+  <div class="info"><span id="conf">Sûreté 0 %</span><span id="time">0 s</span></div>
+  <button id="go">Écouter</button>
+  <button id="rst">Nouveau morceau</button>
+  <div id="err" role="alert"></div>
 </main>
-
+<div></div>
 <script>
-// ENGINE-START
-"use strict";
-const NOTES_FR = ["Do", "Do#", "Ré", "Ré#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
-const NOTES_EN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-// Profils de tonalité pour la méthode de Krumhansl-Schmuckler :
-// moyenne des profils de Krumhansl-Kessler et de Temperley (testée plus stable sur des mélodies chantées).
-const KS_MAJOR = [14.09, 5.27, 8.71, 5.39, 11.09, 10.09, 5.61, 12.05, 5.46, 8.92, 4.69, 8.64];
-const KS_MINOR = [13.6, 5.61, 8.5, 11.89, 5.52, 9.16, 5.45, 11.18, 9.02, 5.62, 5.7, 8.76];
+/*CORE-START*/
+const NOTES_FR=['Do','Do#','Ré','Ré#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
+const NOTES_EN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const PROF_MAJ=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+const PROF_MIN=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
 
-const CFG = {
-  minFreq: 70, maxFreq: 1000,
-  minClarity: 0.8,
-  minRms: 0.006,          // sons trop faibles ignorés
-  noiseRatio: 3,          // et il faut dépasser 3x le bruit de fond mesuré
-  frameMs: 20,
-  medianFrames: 5,        // filtre médian : supprime les sauts d'octave / de quinte isolés
-  holdMs: 80,             // une note compte dès 80 ms
-  stickSemi: 0.7,         // hystérésis : on reste sur la note tant qu'on en est à moins de 0,7 demi-ton
-  glideSemi: 0.35,        // au-delà : mesure instable (glissando), ignorée pour l'accordage
-  longMs: 400,            // bonus x2 au-delà
-  breakMs: 60,            // trou qui termine une note
-  phraseGapMs: 200,       // silence = fin de phrase
-  windowMs: 20000,        // fenêtre glissante
-  fadeFromMs: 12000,      // les vieilles notes s'effacent en douceur (pas de saut brutal à 20 s)
-  ideaMs: 2000, ideaNotes: 3,
-  ideaHoldMs: 600,        // « Première idée » ne change que si l'autre reste devant 0,6 s
-  sureGap: 0.08, sureMs: 1500,
-  sureLongGap: 0.03, sureLongMs: 4000,   // ou : même tonalité en tête 4 s d'affilée avec un écart ≥ 0,03
-  sureNotes: 4,           // pour être « sûre » : au moins 4 notes différentes…
-  surePhrases: 1,         // …et au moins une fin de phrase entendue (souvent la tonique)
-  switchGap: 0.08, switchMs: 4000,         // une fois sûre : une autre doit dominer nettement 4 s
-  relSwitchGap: 0.15, relSwitchMs: 8000    // relative / même tonique : mêmes notes, preuve plus forte
-};
-
-// YIN : renvoie {freq, clarity, rms}. buf = 2048 échantillons.
-function yin(buf, sr, minF, maxF) {
-  const n = buf.length, W = n >> 1;
-  let s = 0;
-  for (let i = 0; i < n; i++) s += buf[i] * buf[i];
-  const rms = Math.sqrt(s / n);
-  const tauMin = Math.max(2, Math.floor(sr / maxF));
-  const tauMax = Math.min(W - 2, Math.ceil(sr / minF));
-  const d = new Float32Array(tauMax + 2);
-  for (let tau = 1; tau <= tauMax + 1; tau++) {
-    let sum = 0;
-    for (let j = 0; j < W; j++) { const x = buf[j] - buf[j + tau]; sum += x * x; }
-    d[tau] = sum;
-  }
-  // différence moyenne normalisée cumulée
-  d[0] = 1;
-  let run = 0;
-  for (let tau = 1; tau <= tauMax + 1; tau++) {
-    run += d[tau];
-    d[tau] = run > 0 ? d[tau] * tau / run : 1;
-  }
-  const thr = 1 - CFG.minClarity;
-  let tau = -1;
-  for (let t = tauMin; t <= tauMax; t++) {
-    if (d[t] < thr) {
-      while (t + 1 <= tauMax && d[t + 1] < d[t]) t++;
-      tau = t; break;
-    }
-  }
-  if (tau < 0) { // pas net : on renvoie le minimum global, clarté faible
-    let best = tauMin;
-    for (let t = tauMin; t <= tauMax; t++) if (d[t] < d[best]) best = t;
-    tau = best;
-  }
-  const x0 = d[tau - 1], x1 = d[tau], x2 = d[tau + 1];
-  const den = x0 + x2 - 2 * x1;
-  const shift = den !== 0 ? Math.max(-1, Math.min(1, (x0 - x2) / (2 * den))) : 0;
-  return { freq: sr / (tau + shift), clarity: Math.max(0, 1 - x1), rms };
+// YIN : renvoie {f, clarity} ou null
+function yin(buf,sr,fmin=70,fmax=1000,thr=0.15){
+  const W=Math.floor(buf.length/2),tMin=Math.floor(sr/fmax),tMax=Math.min(W-1,Math.ceil(sr/fmin));
+  const d=new Float32Array(tMax+2);
+  for(let t=1;t<=tMax+1;t++){let s=0;for(let i=0;i<W;i++){const x=buf[i]-buf[i+t];s+=x*x}d[t]=s}
+  let run=0;const c=new Float32Array(tMax+2);c[0]=1;
+  for(let t=1;t<=tMax+1;t++){run+=d[t];c[t]=run?d[t]*t/run:1}
+  let tau=-1;
+  for(let t=tMin;t<=tMax;t++){if(c[t]<thr){while(t+1<=tMax&&c[t+1]<c[t])t++;tau=t;break}}
+  if(tau<0){let m=1;for(let t=tMin;t<=tMax;t++)if(c[t]<m){m=c[t];tau=t}if(tau<0)return null}
+  const a=c[tau-1]??c[tau],b=c[tau],e=c[tau+1]??c[tau],den=a-2*b+e;
+  const shift=den?0.5*(a-e)/den:0,T=tau+Math.max(-1,Math.min(1,shift));
+  return{f:sr/T,clarity:1-b};
 }
+function corr(a,b){let ma=0,mb=0;for(let i=0;i<12;i++){ma+=a[i];mb+=b[i]}ma/=12;mb/=12;let s=0,x2=0,y2=0;
+  for(let i=0;i<12;i++){const x=a[i]-ma,y=b[i]-mb;s+=x*y;x2+=x*x;y2+=y*y}return x2&&y2?s/Math.sqrt(x2*y2):0}
+// Krumhansl-Schmuckler : 24 tonalités triées
+function rankKeys(h){const r=[];for(let m=0;m<2;m++)for(let pc=0;pc<12;pc++){const p=m?PROF_MIN:PROF_MAJ,t=new Array(12);
+  for(let i=0;i<12;i++)t[i]=p[(i-pc+12)%12];r.push({pc,m,r:corr(h,t)})}return r.sort((x,y)=>y.r-x.r)}
+const relOf=k=>k.m?{pc:(k.pc+3)%12,m:0}:{pc:(k.pc+9)%12,m:1};
+const same=(a,b)=>a&&b&&a.pc===b.pc&&a.m===b.m;
 
-function pearson(x, y) {
-  let mx = 0, my = 0;
-  for (let i = 0; i < 12; i++) { mx += x[i]; my += y[i]; }
-  mx /= 12; my /= 12;
-  let sxy = 0, sxx = 0, syy = 0;
-  for (let i = 0; i < 12; i++) {
-    const a = x[i] - mx, b = y[i] - my;
-    sxy += a * b; sxx += a * a; syy += b * b;
-  }
-  return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0;
-}
+// Chroma depuis un spectre (magnitudes linéaires) : marche avec piano + voix, téléphone à distance.
+// Somme des harmoniques : chaque note candidate récupère l'énergie de ses harmoniques (x1..x8),
+// et n'est gardée que si sa fondamentale ou son octave (x2) est vraiment présente.
+// Ainsi l'écho aigu d'un Ré (son La, son Fa#) n'est pas pris pour une autre note.
+let TUNE=0; // accordage estimé (en demi-tons) : chanteur un peu trop haut ou trop bas
+function chromaFromMag(mag,sr,size){
+  const bw=sr/size,n=mag.length;let mx=0;
+  for(let k=3;k<n&&k*bw<5000;k++)if(mag[k]>mx)mx=mag[k];
+  if(mx<=0)return null;
+  // estimation de l'accordage à partir des pics forts (moyenne circulaire de l'écart au demi-ton)
+  {let cx=0,cy=0;for(let k=3;k<n-1&&k*bw<1500;k++){const m=mag[k];if(m<mx*0.2||m<=mag[k-1]||m<mag[k+1])continue;
+    const den=mag[k-1]-2*m+mag[k+1],d=den?0.5*(mag[k-1]-mag[k+1])/den:0,f=(k+d)*bw;if(f<80)continue;
+    const ph=2*Math.PI*(69+12*Math.log2(f/440));cx+=m*Math.cos(ph);cy+=m*Math.sin(ph)}
+   if(cx||cy){const dev=Math.atan2(cy,cx)/(2*Math.PI);let diff=dev-TUNE;diff-=Math.round(diff);TUNE+=0.08*diff}}
+  // (pas de retour à ±0,5 : si le chanteur baisse peu à peu, la gamme reste la même au lieu de sauter d'un demi-ton)
+  const pm=f=>{const lo=Math.max(1,Math.floor(f*0.977/bw)),hi=Math.min(n-1,Math.ceil(f*1.023/bw));let m=0;for(let k=lo;k<=hi;k++)if(mag[k]>m)m=mag[k];return m/mx};
+  const sal=new Float32Array(97);
+  for(let m=40;m<=96;m++){const f0=440*Math.pow(2,(m-69+TUNE)/12);
+    const a1=pm(f0),a2=f0*2<5000?pm(f0*2):0;if(Math.max(a1,a2)<0.12)continue;
+    let s=0;for(let h=1;h<=8;h++){const f=f0*h;if(f>5000)break;s+=Math.pow(0.84,h-1)*pm(f)}
+    sal[m]=s}
+  // ne garder que les notes qui dominent leurs voisines et ne sont pas une harmonique d'une note plus grave plus forte
+  const c=new Array(12).fill(0);
+  for(let m=40;m<=96;m++){const v=sal[m];if(!v)continue;
+    if(v<sal[m-1]||v<sal[m+1]||0)continue;
+    let sub=false;for(const d of [12,19,24,28,31]){const g=m-d;if(g>=40&&sal[g]>=v*0.8){sub=true;break}}
+    if(sub)continue;
+    c[m%12]+=v}
+  const t=c.reduce((x,y)=>x+y,0);return t>0?c.map(x=>x/t):null}
 
-// Krumhansl-Schmuckler : 24 tonalités, triées. id = tonique + (mineur ? 12 : 0)
-function rankKeys(hist) {
-  const out = [];
-  const rot = new Array(12);
-  for (let k = 0; k < 12; k++) {
-    for (let i = 0; i < 12; i++) rot[i] = hist[(i + k) % 12];
-    out.push({ id: k, tonic: k, minor: false, r: pearson(rot, KS_MAJOR) });
-    out.push({ id: k + 12, tonic: k, minor: true, r: pearson(rot, KS_MINOR) });
-  }
-  out.sort((a, b) => b.r - a.r);
-  return out;
-}
-
-function keyInfo(id) {
-  const tonic = id % 12, minor = id >= 12;
-  const relTonic = minor ? (tonic + 3) % 12 : (tonic + 9) % 12;
-  return {
-    id, tonic, minor,
-    fr: NOTES_FR[tonic],
-    en: NOTES_EN[tonic] + (minor ? " mineur" : " majeur"),
-    relative: "ou " + NOTES_FR[relTonic] + (minor ? " majeur" : " mineur")
+// Moteur : on lui donne une hauteur (ou null) toutes les ~20 ms
+function Engine(){
+  const E={};
+  E.reset=()=>{TUNE=0;E.events=[];E.ends=[];E.chroma=[];E.cents=0;E.nC=0;E.cur=null;E.silence=0;E.t=0;E.firstT=null;E.best=null;E.bestSince=0;
+    E.shown=null;E.sure=false;E.cand=null;E.candSince=0;E.margin=0;E.live=null;E.lastRank=0;
+    E.lead=null;E.leadSince=0;E.chal=null;E.chalSince=0;E.threat=0;E.ambig=false};
+  E.reset();
+  const WIN=20000,FADE=12000,MIN_HOLD=80,LONG=400,PHRASE_GAP=150;
+  // stabilité de l'affichage
+  const IDEA_HOLD=600,SURE_GAP=0.08,SURE_MS=1500,LEAD_GAP=0.03,LEAD_MS=4000,SWITCH_GAP=0.08,SWITCH_MS=5000,FIT=0.06,AMBIG_MS=7000;
+  function endNote(bySilence){const n=E.cur;if(!n)return;
+    if(n.dur>=MIN_HOLD){if(n.dur>LONG)E.events.push({t:E.t,pc:n.pc,w:n.dur});if(bySilence)E.ends.push({t:E.t,pc:n.pc,w:Math.min(n.dur,1500)})}
+    E.cur=null}
+  E.hist=()=>{const hv=new Array(12).fill(0),hc=new Array(12).fill(0);const lim=E.t-WIN;
+    E.events=E.events.filter(e=>e.t>=lim);E.chroma=E.chroma.filter(e=>e.t>=lim);
+    // les vieilles mesures s'effacent en douceur entre 12 et 20 s (pas de saut brutal)
+    const fade=t=>{const age=E.t-t;return age<=FADE?1:Math.max(0,(WIN-age)/(WIN-FADE))};
+    for(const e of E.events)hv[e.pc]+=e.w;for(const e of E.chroma){const f=fade(e.t);for(let i=0;i<12;i++)hc[i]+=f*e.v[i]}
+    const sv=hv.reduce((a,b)=>a+b,0),sc=hc.reduce((a,b)=>a+b,0);
+    return hv.map((x,i)=>sc?hc[i]/sc:0)};
+  E.pushChroma=v=>{if(!v)return;if(E.firstT===null)E.firstT=E.t;E.chroma.push({t:E.t,v})};
+  // pc : note claire (0-11), -1 = son pas clair (accords), null = silence
+  E.push=(pc,dt)=>{E.t+=dt;
+    if(pc!==null&&pc<0){E.silence=0;endNote(false);E.live=null}
+    else if(pc!==null){if(E.firstT===null)E.firstT=E.t;
+      E.live=pc;E.silence=0;
+      if(E.cur&&E.cur.pc===pc){E.cur.dur+=dt}else{endNote(false);E.cur={pc,dur:dt,counted:0}}
+      if(E.cur.dur>=MIN_HOLD){const add=E.cur.counted?dt:E.cur.dur;E.cur.counted=1;E.events.push({t:E.t,pc,w:add})}
+    }else{E.silence+=dt;E.live=null;if(E.cur&&E.silence>=PHRASE_GAP)endNote(true)}
+    if(E.t-E.lastRank>=50){E.lastRank=E.t;E.decide()}
   };
-}
-
-function sameNotes(a, b) { // relative (Do majeur / La mineur) ou homonyme (Do majeur / Do mineur)
-  const ta = a % 12, tb = b % 12, ma = a >= 12, mb = b >= 12;
-  if (ma === mb) return false;
-  if (ta === tb) return true;
-  return ma ? (ta + 3) % 12 === tb : (ta + 9) % 12 === tb;
-}
-
-class KeyEngine {
-  constructor() { this.reset(); }
-
-  reset() {
-    this.notes = [];          // notes validées {pc, start, end, phraseEnd, stab}
-    this.cur = null;          // note en cours {m, pc, start, last, counted, dev, n}
-    this.pend = null;         // candidate pour remplacer la note en cours
-    this.med = [];            // dernières hauteurs (filtre médian)
-    this.lastVoiced = -Infinity;
-    this.run = 0;             // mesures nettes consécutives
-    this.prevT = null;
-    this.now = 0;
-    this.listenMs = 0;
-    this.offset = 0;          // accordage du chanteur, en cents
-    this.calC = 0; this.calS = 0;
-    this.noise = 0.002;       // niveau du bruit de fond
-    this.livePc = null;
-    this.needPhraseFlag = false;
-    this.stage = 0;           // 0 rien, 1 première idée, 2 sûre
-    this.shown = null;        // id de la tonalité affichée
-    this.cand = null; this.candSince = 0;
-    this.lead = null; this.leadSince = 0;
-    this.chal = null; this.chalSince = 0; this.chalNeed = 0;
-    this.rank = null; this.gap = 0; this.distinct = 0;
-    this.noteEvents = 0;
-  }
-
-  _dur(seg) { return seg.last - seg.start + CFG.frameMs; }
-
-  _commit(seg) {
-    if (seg && this._dur(seg) >= CFG.holdMs) {
-      const stab = seg.n && seg.dev / seg.n > 0.3 ? 0.5 : 1; // note glissée / peu nette : compte moitié
-      this.notes.push({ pc: seg.pc, start: seg.start, end: seg.last + CFG.frameMs, phraseEnd: false, stab });
-      return true;
-    }
-    return false;
-  }
-
-  // Une mesure toutes les ~20 ms. freq = 0 si rien.
-  feed(t, freq, clarity, rms) {
-    if (this.prevT !== null) this.listenMs += Math.max(0, Math.min(t - this.prevT, 100));
-    this.prevT = t;
-    this.now = t;
-    rms = rms || 0;
-    let newNote = false;
-
-    const loud = rms >= Math.max(CFG.minRms, this.noise * CFG.noiseRatio);
-    const voiced = loud && freq > 0 && clarity >= CFG.minClarity &&
-                   freq >= CFG.minFreq && freq <= CFG.maxFreq;
-    // bruit de fond : descend vite, remonte très lentement (pas pendant le chant)
-    if (!voiced) this.noise = rms < this.noise ? this.noise * 0.9 + rms * 0.1 : this.noise * 0.998 + Math.min(rms, 0.05) * 0.002;
-
-    if (voiced) {
-      const raw = 69 + 12 * Math.log2(freq / 440);
-      if (t - this.lastVoiced > CFG.breakMs && this.run === 0) this.med = [];
-      this.run++;
-      this.med.push(raw);
-      if (this.med.length > CFG.medianFrames) this.med.shift();
-      const sorted = this.med.slice().sort((a, b) => a - b);
-      const midi = sorted[sorted.length >> 1];
-      const mc = midi - this.offset / 100;
-      const m = this.cur && Math.abs(mc - this.cur.m) < CFG.stickSemi ? this.cur.m : Math.round(mc);
-      const pc = ((m % 12) + 12) % 12;
-      // un son parasite isolé n'interrompt pas un silence : il faut au moins 3 mesures nettes (60 ms)
-      if (this.run >= 3) { this.lastVoiced = t; this.needPhraseFlag = false; }
-
-      if (!this.cur) {
-        this.cur = { m, pc, start: t, last: t, counted: false, dev: 0, n: 0 };
-      } else if (m === this.cur.m) {
-        const c = this.cur;
-        c.last = t;
-        this.pend = null;
-        const dev = Math.abs(mc - m);
-        c.dev += dev; c.n++;
-        // calibration : moyenne circulaire des écarts (cents) sur les notes tenues et stables
-        if (this._dur(c) > CFG.holdMs && dev < CFG.glideSemi) {
-          const a = 2 * Math.PI * (midi - Math.round(midi));
-          this.calC = this.calC * 0.995 + Math.cos(a);
-          this.calS = this.calS * 0.995 + Math.sin(a);
-          this.offset = Math.atan2(this.calS, this.calC) * 100 / (2 * Math.PI);
-        }
-      } else {
-        if (!this.pend || this.pend.m !== m) this.pend = { m, pc, start: t, last: t, counted: true, dev: 0, n: 0 };
-        else { this.pend.last = t; this.pend.dev += Math.abs(mc - m); this.pend.n++; }
-        if (this._dur(this.pend) >= CFG.holdMs) {
-          this._commit(this.cur);
-          this.cur = this.pend;
-          this.pend = null;
-          newNote = true;
-        }
-      }
-      if (this.cur && !this.cur.counted && this._dur(this.cur) >= CFG.holdMs) {
-        this.cur.counted = true;
-        newNote = true;
-      }
-      this.livePc = this.cur && this.cur.counted ? this.cur.pc : pc;
-    } else {
-      this.run = 0;
-      this.livePc = null;
-      const gap = t - this.lastVoiced;
-      if (this.cur && gap > CFG.breakMs) {
-        if (this._commit(this.cur)) this.needPhraseFlag = true;
-        this.cur = null; this.pend = null;
-      }
-      if (this.needPhraseFlag && gap >= CFG.phraseGapMs && this.notes.length) {
-        this.notes[this.notes.length - 1].phraseEnd = true; // dernière note avant un silence
-        this.needPhraseFlag = false;
-        newNote = true;
-      }
-    }
-
-    // fenêtre glissante
-    const limit = t - CFG.windowMs;
-    while (this.notes.length && this.notes[0].end < limit) this.notes.shift();
-
-    if (newNote) this.noteEvents++;
-    this._evaluate(t);
-    return this.state();
-  }
-
-  histogram() {
-    const h = new Array(12).fill(0);
-    const span = CFG.windowMs - CFG.fadeFromMs;
-    const add = (pc, d, phraseEnd, stab, end) => {
-      const age = this.now - end;
-      const fade = age <= CFG.fadeFromMs ? 1 : Math.max(0, (CFG.windowMs - age) / span);
-      h[pc] += d * (d > CFG.longMs ? 2 : 1) * (phraseEnd ? 2 : 1) * stab * fade;
-    };
-    for (const n of this.notes) add(n.pc, n.end - n.start, n.phraseEnd, n.stab, n.end);
-    if (this.cur && this._dur(this.cur) >= CFG.holdMs) add(this.cur.pc, this._dur(this.cur), false, 1, this.now);
-    return h;
-  }
-
-  _evaluate(t) {
-    const h = this.histogram();
-    this.distinct = h.filter(v => v > 0).length;
-    if (this.distinct < 2) { this.rank = null; return; }
-    this.rank = rankKeys(h);
-    const top = this.rank[0];
-    this.gap = top.r - this.rank[1].r;
-
-    if (this.stage === 0 && this.listenMs >= CFG.ideaMs && this.distinct >= CFG.ideaNotes) this.stage = 1;
-    if (this.stage === 0) return;
-
-    if (this.stage === 1) {
-      const cand = this.gap >= CFG.sureGap ? top.id : null;
-      if (cand !== this.cand) { this.cand = cand; this.candSince = t; }
-      const phrases = this.notes.reduce((k, n) => k + (n.phraseEnd ? 1 : 0), 0);
-      const enough = this.distinct >= CFG.sureNotes && phrases >= CFG.surePhrases;
-      const lead = this.gap >= CFG.sureLongGap ? top.id : null;
-      if (lead !== this.lead) { this.lead = lead; this.leadSince = t; }
-      const sure = cand !== null && t - this.candSince >= CFG.sureMs;
-      const sureLong = lead !== null && t - this.leadSince >= CFG.sureLongMs;
-      if (enough && (sure || sureLong)) {
-        this.stage = 2; this.shown = top.id; this.chal = null;
-        return;
-      }
-      // première idée, avec un peu d'hystérésis pour éviter le clignotement
-      if (this.shown === null || top.id === this.shown) { this.shown = top.id; this.chal = null; }
-      else if (this.chal !== top.id) { this.chal = top.id; this.chalSince = t; }
-      else if (t - this.chalSince >= CFG.ideaHoldMs) { this.shown = top.id; this.chal = null; }
-      return;
-    }
-
-    // tonalité sûre : elle ne change que si une autre la dépasse nettement et longtemps
-    if (top.id === this.shown) { this.chal = null; return; }
-    const rShown = this.rank.find(k => k.id === this.shown).r;
-    const rel = sameNotes(top.id, this.shown);
-    const need = rel ? CFG.relSwitchGap : CFG.switchGap;
-    const hold = rel ? CFG.relSwitchMs : CFG.switchMs;
-    if (top.r - rShown < need) { this.chal = null; return; }
-    if (this.chal !== top.id) { this.chal = top.id; this.chalSince = t; this.chalNeed = hold; }
-    else if (t - this.chalSince >= hold) { this.shown = top.id; this.chal = null; }
-  }
-
-  confidence() {
-    if (this.stage === 2) {
-      const threat = this.chal !== null ? Math.min(1, (this.now - this.chalSince) / this.chalNeed) : 0;
-      return 100 - Math.round(30 * threat);
-    }
-    const pre = Math.min(1, this.listenMs / CFG.ideaMs) * Math.min(1, this.distinct / CFG.ideaNotes);
-    if (this.stage === 0) return Math.round(30 * pre);
-    const g = Math.min(1, this.gap / CFG.sureGap);
-    const held = this.cand !== null ? Math.min(1, (this.now - this.candSince) / CFG.sureMs) : 0;
-    return Math.min(95, Math.round(30 + 35 * g + 30 * held));
-  }
-
-  state() {
-    return {
-      stage: this.stage,
-      key: this.shown !== null && this.stage > 0 ? keyInfo(this.shown) : null,
-      confidence: this.confidence(),
-      seconds: this.listenMs / 1000,
-      livePc: this.livePc,
-      tuning: Math.round(this.offset),
-      gap: this.gap
-    };
-  }
-}
-// ENGINE-END
-
-(() => {
-  const $ = id => document.getElementById(id);
-  const ui = {
-    status: $("status"), key: $("key"), keyEn: $("keyEn"), rel: $("rel"),
-    pct: $("pct"), fill: $("fill"), live: $("live"), secs: $("secs"),
-    tuning: $("tuning"), listen: $("listen"), reset: $("reset"), msg: $("msg")
+  E.decide=()=>{const h=E.hist(),distinct=h.filter(x=>x>0).length;E.distinct=distinct;
+    if(E.firstT===null)return;
+    const listen=E.t-E.firstT;
+    if(listen<2000||distinct<4){return}
+    // gamme jouée au piano = tonalité majeure (une tonalité mineure donne sa gamme majeure, mêmes notes)
+    // fins de phrase : la note où la chantre se repose est souvent la note de base de la gamme
+    const lim=E.t-WIN;E.ends=E.ends.filter(e=>e.t>=lim);const ev=new Array(12).fill(0);let es=0;for(const e of E.ends){const age=E.t-e.t,f=age<=FADE?1:Math.max(0,(WIN-age)/(WIN-FADE));ev[e.pc]+=f*e.w;es+=f*e.w}
+    const rk=rankKeys(h),tot=h.reduce((x,y)=>x+y,0)||1;
+    for(const k of rk){
+      // une note bien présente qui n'est pas dans la gamme élimine cette tonalité (ex. Do naturel => pas Ré majeur)
+      const sc=k.m?[0,2,3,5,7,8,10,11]:[0,2,4,5,7,9,11];let out=0;
+      for(let i=0;i<12;i++)if(!sc.includes((i-k.pc+12)%12))out+=h[i];
+      k.r-=1.5*out/tot;k.out=out/tot;
+      // fin de phrase sur la note de base de la gamme (ou sur sa 6e, pour les chants tristes)
+      if(es){const gg=k.m?(k.pc+3)%12:k.pc;k.r+=0.25*(ev[gg]+0.5*ev[(gg+9)%12])/es}}
+    rk.sort((a,b)=>b.r-a.r);
+    const g=k=>k.m?(k.pc+3)%12:k.pc,top=rk[0];
+    const second=rk.find(k=>g(k)!==g(top));E.margin=top.r-second.r;
+    // ambiguïté : une autre gamme contient aussi toutes les notes entendues (ex. Sol-La-Si-Do-Ré : gamme de Sol ou de Do ?)
+    const fits=k=>k.out<FIT;E.ambig=fits(rk.find(k=>!k.m&&k.pc===g(top))||top)&&rk.some(k=>!k.m&&k.pc!==g(top)&&fits(k));
+    const gam={pc:g(top),m:0};
+    if(!same(gam,E.best)){E.best=gam;E.bestSince=E.t}
+    const cand=E.margin>=SURE_GAP?gam.pc:null;if(cand!==E.cand){E.cand=cand;E.candSince=E.t}
+    const lead=E.margin>=LEAD_GAP?gam.pc:null;if(lead!==E.lead){E.lead=lead;E.leadSince=E.t}
+    if(!E.sure){
+      // première idée : on ne change que si l'autre gamme reste devant un moment
+      if(!E.shown||same(gam,E.shown)){E.shown=gam;E.chal=null}
+      else if(E.chal!==gam.pc){E.chal=gam.pc;E.chalSince=E.t}
+      else if(E.t-E.chalSince>=IDEA_HOLD){E.shown=gam;E.chal=null}
+      // sûre : nette avance tenue 1,5 s, ou même gamme en tête 4 s d'affilée
+      // si une autre gamme contient aussi toutes les notes entendues : il faut rester en tête 7 s
+      const ok=(E.ambig?(lead!==null&&E.t-E.leadSince>=AMBIG_MS):
+        ((cand!==null&&E.t-E.candSince>=SURE_MS)||(lead!==null&&E.t-E.leadSince>=LEAD_MS)));
+      if(ok){E.sure=true;E.shown=gam;E.chal=null;E.threat=0}
+      return}
+    // une fois sûre : une autre gamme doit battre la gamme affichée nettement, 5 s sans interruption
+    E.threat=0;
+    if(same(gam,E.shown)){E.chal=null;return}
+    const sc=p=>Math.max(...rk.filter(k=>g(k)===p).map(k=>k.r));
+    // et il faut entendre des notes qui n'appartiennent pas à la gamme affichée (un vrai changement en apporte toujours)
+    const shownKey=rk.find(k=>!k.m&&k.pc===E.shown.pc);
+    if(sc(gam.pc)-sc(E.shown.pc)<SWITCH_GAP||(shownKey&&shownKey.out<FIT)){E.chal=null;return}
+    if(E.chal!==gam.pc){E.chal=gam.pc;E.chalSince=E.t}
+    E.threat=Math.min(1,(E.t-E.chalSince)/SWITCH_MS);
+    if(E.t-E.chalSince>=SWITCH_MS){E.shown=gam;E.chal=null;E.threat=0}
   };
-  const engine = new KeyEngine();
-  let audio = null;          // {ctx, stream, node, timer}
-  let latest = engine.state();
-  let raf = 0;
+  E.state=()=>({shown:E.shown,sure:E.sure,margin:E.margin,live:E.live,listen:E.firstT===null?0:E.t-E.firstT,ambig:E.ambig,threat:E.threat});
+  return E;
+}
+/*CORE-END*/
 
-  function render() {
-    raf = 0;
-    const s = latest;
-    if (s.key) {
-      ui.key.textContent = s.key.fr;
-      ui.keyEn.textContent = s.key.en;
-      ui.rel.textContent = s.key.relative;
-    } else {
-      ui.key.textContent = "—";
-      ui.keyEn.innerHTML = "&nbsp;";
-      ui.rel.textContent = audio ? "Chante quelques notes…" : "Appuie sur « Écouter » et chante";
-    }
-    ui.key.className = "key" + (s.stage === 1 ? " idea" : "");
-    ui.status.className = "status" + (s.stage === 1 ? " idea" : s.stage === 2 ? " sure" : "");
-    ui.status.textContent = s.stage === 2 ? "Tonalité sûre ✓" : s.stage === 1 ? "Première idée…" : (audio ? "J'écoute…" : "Prêt");
-    ui.pct.textContent = s.confidence + " %";
-    ui.fill.style.width = s.confidence + "%";
-    ui.fill.className = "fill" + (s.stage === 2 ? " sure" : "");
-    ui.live.textContent = s.livePc !== null ? NOTES_FR[s.livePc] : "—";
-    ui.secs.textContent = s.seconds.toFixed(1).replace(".", ",") + " s";
-    ui.tuning.textContent = s.seconds > 1 && s.tuning !== 0
-      ? "Accordage du chanteur : " + (s.tuning > 0 ? "+" : "") + s.tuning + " cents" : "";
-    ui.listen.textContent = audio ? "Stop" : "Écouter";
-    ui.listen.classList.toggle("on", !!audio);
-  }
-  function schedule() { if (!raf) raf = requestAnimationFrame(render); }
-
-  function analyse(buf, sr, t) {
-    let s = 0;
-    for (let i = 0; i < buf.length; i += 4) s += buf[i] * buf[i];
-    const level = Math.sqrt(s / (buf.length / 4));
-    if (level < CFG.minRms) latest = engine.feed(t, 0, 0, level);
-    else {
-      const r = yin(buf, sr, CFG.minFreq, CFG.maxFreq);
-      latest = engine.feed(t, r.freq, r.clarity, r.rms);
-    }
-    schedule();
-  }
-
-  const WORKLET = `
-    class Frames extends AudioWorkletProcessor {
-      constructor(o) {
-        super();
-        this.N = 2048; this.buf = new Float32Array(this.N);
-        this.w = 0; this.filled = 0; this.c = 0; this.hop = o.processorOptions.hop;
-      }
-      process(inputs) {
-        const ch = inputs[0] && inputs[0][0];
-        if (!ch) return true;
-        for (let i = 0; i < ch.length; i++) {
-          this.buf[this.w] = ch[i];
-          this.w = (this.w + 1) % this.N;
-          if (this.filled < this.N) this.filled++;
-          if (++this.c >= this.hop) {
-            this.c = 0;
-            if (this.filled === this.N) {
-              const out = new Float32Array(this.N);
-              for (let j = 0; j < this.N; j++) out[j] = this.buf[(this.w + j) % this.N];
-              this.port.postMessage(out, [out.buffer]);
-            }
-          }
-        }
-        return true;
-      }
-    }
-    registerProcessor("frames-2048", Frames);`;
-
-  async function start() {
-    ui.msg.textContent = "";
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      ui.msg.textContent = "Micro indisponible : ouvre la page en https.";
-      return;
-    }
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new Ctx();
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
-      });
-    } catch (e) {
-      ctx.close();
-      ui.msg.textContent = (e && (e.name === "NotAllowedError" || e.name === "SecurityError"))
-        ? "Autorise le micro dans les réglages du navigateur"
-        : "Micro introuvable ou occupé.";
-      return;
-    }
-    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) {} }
-    const sr = ctx.sampleRate;
-    const hop = Math.round(sr * CFG.frameMs / 1000);
-    const hopMs = hop / sr * 1000;
-    const tBase = engine.prevT === null ? 0 : engine.now + 300; // reprise : temps continu
-    const src = ctx.createMediaStreamSource(stream);
-    audio = { ctx, stream, node: null, timer: 0 };
-
-    let useWorklet = !!(ctx.audioWorklet && window.AudioWorkletNode);
-    if (useWorklet) {
-      try {
-        const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
-        await ctx.audioWorklet.addModule(url);
-        URL.revokeObjectURL(url);
-        const node = new AudioWorkletNode(ctx, "frames-2048", {
-          numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { hop }
-        });
-        let idx = 0;
-        node.port.onmessage = ev => { if (audio && audio.ctx === ctx) analyse(ev.data, sr, tBase + (idx++) * hopMs); };
-        src.connect(node);
-        node.connect(ctx.destination); // sortie silencieuse, garde le traitement actif
-        audio.node = node;
-      } catch (e) { useWorklet = false; }
-    }
-    if (!useWorklet) { // repli : AnalyserNode
-      const an = ctx.createAnalyser();
-      an.fftSize = 2048;
-      src.connect(an);
-      const buf = new Float32Array(2048);
-      const t0 = performance.now();
-      audio.node = an;
-      audio.timer = setInterval(() => {
-        an.getFloatTimeDomainData(buf);
-        analyse(buf, sr, tBase + (performance.now() - t0));
-      }, CFG.frameMs);
-    }
-    schedule();
-  }
-
-  function stop() {
-    if (!audio) return;
-    const a = audio;
-    audio = null;
-    clearInterval(a.timer);
-    try { a.node && a.node.disconnect(); } catch (e) {}
-    a.stream.getTracks().forEach(tr => tr.stop());
-    a.ctx.close();
-    engine.livePc = null;
-    latest = engine.state();
-    schedule();
-  }
-
-  let busy = false;
-  ui.listen.addEventListener("click", async () => {
-    if (busy) return;
-    busy = true;
-    try { audio ? stop() : await start(); } finally { busy = false; schedule(); }
-  });
-  ui.reset.addEventListener("click", () => {
-    engine.reset();
-    latest = engine.state();
-    ui.msg.textContent = "";
-    schedule();
-  });
-  render();
-})();
+{
+const $=id=>document.getElementById(id);
+const eng=Engine();let ac=null,stream=null,an=null,timer=null,start=0,lastT=0;
+const N=2048,buf=new Float32Array(N);let an2=null,fb=null,mg=null,lvl=0;
+function render(){const s=eng.state();
+  $('time').textContent=Math.round((performance.now()-start)/1000)+' s';
+  const pct=Math.max(0,Math.min(100,Math.round(s.margin/0.2*100)));
+  if(!s.shown){$('st').textContent=lvl<3?'Je n’entends rien : rapproche le téléphone':'J’entends ('+lvl+' %)… continue';$('st').className='';$('bar').style.width='0';$('conf').textContent='Sûreté 0 %';return}
+  const k=s.shown;
+  $('key').textContent=NOTES_FR[k.pc];
+  $('mode').textContent='Gamme de '+NOTES_FR[k.pc]+' ('+NOTES_EN[k.pc]+')';
+  $('st').textContent=s.sure?'Tonalité sûre ✓':s.ambig?'Première idée… il manque une note pour trancher':'Première idée…';$('st').className=s.sure?'ok':'wait';
+  $('meter').classList.toggle('ok',s.sure);$('bar').style.width=(s.sure?Math.max(pct,70):Math.min(pct,69))+'%';
+  $('conf').textContent='Sûreté '+(s.sure?Math.max(pct,70):Math.min(pct,69))+' %';
+}
+function tick(){const now=performance.now(),dt=Math.min(100,now-lastT);lastT=now;
+  an.getFloatTimeDomainData(buf);let rms=0;for(let i=0;i<N;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/N);
+  lvl=Math.min(100,Math.round(rms*1500));
+  peak=Math.max(rms,peak*0.995);const quiet=rms<0.002||rms<0.2*peak;
+  if(quiet)lastPc=null;
+  else if(++cc%3===0){an2.getFloatFrequencyData(fb);for(let i=0;i<fb.length;i++)mg[i]=Math.pow(10,fb[i]/20);
+    const c=chromaFromMag(mg,ac.sampleRate,an2.fftSize);eng.pushChroma(c);
+    if(c){const mxv=Math.max(...c);lastPc=mxv>=0.6?c.indexOf(mxv):-1}}
+  eng.push(lastPc,dt);
+  render()}
+let cc=0,peak=0,lastPc=null;
+async function startMic(){$('err').textContent='';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('err').textContent='Micro indisponible : ouvre l’appli depuis son lien https.';return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+    an=ac.createAnalyser();an.fftSize=N;an.smoothingTimeConstant=0;const src=ac.createMediaStreamSource(stream);src.connect(an);
+    an2=ac.createAnalyser();an2.fftSize=8192;an2.smoothingTimeConstant=0.3;src.connect(an2);fb=new Float32Array(an2.frequencyBinCount);mg=new Float32Array(an2.frequencyBinCount);
+    start=lastT=performance.now();timer=setInterval(tick,20);
+    $('go').textContent='Stop';$('go').classList.add('on');$('st').textContent='J’écoute…';$('st').className='';
+  }catch(e){$('err').textContent=e&&e.name==='NotAllowedError'?'Autorise le micro dans les réglages du navigateur.':'Impossible d’ouvrir le micro.';stopMic()}}
+function stopMic(){clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(ac)try{ac.close()}catch(_){}ac=null;
+  $('go').textContent='Écouter';$('go').classList.remove('on');if(!eng.state().shown){$('st').textContent='Appuie sur Écouter';$('st').className=''}}
+$('go').onclick=()=>timer?stopMic():startMic();
+$('rst').onclick=()=>{eng.reset();peak=0;lastPc=null;start=performance.now();$('key').textContent='—';$('mode').textContent='';
+  $('bar').style.width='0';$('conf').textContent='Sûreté 0 %';  $('st').textContent=timer?'J’écoute…':'Appuie sur Écouter';$('st').className=''};
+}
 </script>
-</body>
-</html>
+</body></html>
