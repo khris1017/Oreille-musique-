@@ -111,22 +111,34 @@
 "use strict";
 const NOTES_FR = ["Do", "Do#", "Ré", "Ré#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"];
 const NOTES_EN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-// Profils de Krumhansl-Kessler
-const KS_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const KS_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+// Profils de tonalité pour la méthode de Krumhansl-Schmuckler :
+// moyenne des profils de Krumhansl-Kessler et de Temperley (testée plus stable sur des mélodies chantées).
+const KS_MAJOR = [14.09, 5.27, 8.71, 5.39, 11.09, 10.09, 5.61, 12.05, 5.46, 8.92, 4.69, 8.64];
+const KS_MINOR = [13.6, 5.61, 8.5, 11.89, 5.52, 9.16, 5.45, 11.18, 9.02, 5.62, 5.7, 8.76];
 
 const CFG = {
   minFreq: 70, maxFreq: 1000,
   minClarity: 0.8,
   minRms: 0.006,          // sons trop faibles ignorés
+  noiseRatio: 3,          // et il faut dépasser 3x le bruit de fond mesuré
   frameMs: 20,
+  medianFrames: 5,        // filtre médian : supprime les sauts d'octave / de quinte isolés
   holdMs: 80,             // une note compte dès 80 ms
+  stickSemi: 0.7,         // hystérésis : on reste sur la note tant qu'on en est à moins de 0,7 demi-ton
+  glideSemi: 0.35,        // au-delà : mesure instable (glissando), ignorée pour l'accordage
   longMs: 400,            // bonus x2 au-delà
   breakMs: 60,            // trou qui termine une note
   phraseGapMs: 200,       // silence = fin de phrase
   windowMs: 20000,        // fenêtre glissante
+  fadeFromMs: 12000,      // les vieilles notes s'effacent en douceur (pas de saut brutal à 20 s)
   ideaMs: 2000, ideaNotes: 3,
-  sureGap: 0.08, sureMs: 1500, switchMs: 3000
+  ideaHoldMs: 600,        // « Première idée » ne change que si l'autre reste devant 0,6 s
+  sureGap: 0.08, sureMs: 1500,
+  sureLongGap: 0.03, sureLongMs: 4000,   // ou : même tonalité en tête 4 s d'affilée avec un écart ≥ 0,03
+  sureNotes: 4,           // pour être « sûre » : au moins 4 notes différentes…
+  surePhrases: 1,         // …et au moins une fin de phrase entendue (souvent la tonique)
+  switchGap: 0.08, switchMs: 4000,         // une fois sûre : une autre doit dominer nettement 4 s
+  relSwitchGap: 0.15, relSwitchMs: 8000    // relative / même tonique : mêmes notes, preuve plus forte
 };
 
 // YIN : renvoie {freq, clarity, rms}. buf = 2048 échantillons.
@@ -205,71 +217,97 @@ function keyInfo(id) {
   };
 }
 
+function sameNotes(a, b) { // relative (Do majeur / La mineur) ou homonyme (Do majeur / Do mineur)
+  const ta = a % 12, tb = b % 12, ma = a >= 12, mb = b >= 12;
+  if (ma === mb) return false;
+  if (ta === tb) return true;
+  return ma ? (ta + 3) % 12 === tb : (ta + 9) % 12 === tb;
+}
+
 class KeyEngine {
   constructor() { this.reset(); }
 
   reset() {
-    this.notes = [];          // notes validées {pc, start, end, phraseEnd}
-    this.cur = null;          // note en cours {pc, start, last, counted}
+    this.notes = [];          // notes validées {pc, start, end, phraseEnd, stab}
+    this.cur = null;          // note en cours {m, pc, start, last, counted, dev, n}
     this.pend = null;         // candidate pour remplacer la note en cours
+    this.med = [];            // dernières hauteurs (filtre médian)
     this.lastVoiced = -Infinity;
+    this.run = 0;             // mesures nettes consécutives
     this.prevT = null;
     this.now = 0;
     this.listenMs = 0;
     this.offset = 0;          // accordage du chanteur, en cents
     this.calC = 0; this.calS = 0;
+    this.noise = 0.002;       // niveau du bruit de fond
     this.livePc = null;
     this.needPhraseFlag = false;
     this.stage = 0;           // 0 rien, 1 première idée, 2 sûre
     this.shown = null;        // id de la tonalité affichée
     this.cand = null; this.candSince = 0;
+    this.lead = null; this.leadSince = 0;
+    this.chal = null; this.chalSince = 0; this.chalNeed = 0;
     this.rank = null; this.gap = 0; this.distinct = 0;
-    this.noteEvents = 0;      // nombre de recalculs déclenchés par une nouvelle note
+    this.noteEvents = 0;
   }
 
   _dur(seg) { return seg.last - seg.start + CFG.frameMs; }
 
   _commit(seg) {
     if (seg && this._dur(seg) >= CFG.holdMs) {
-      this.notes.push({ pc: seg.pc, start: seg.start, end: seg.last + CFG.frameMs, phraseEnd: false });
+      const stab = seg.n && seg.dev / seg.n > 0.3 ? 0.5 : 1; // note glissée / peu nette : compte moitié
+      this.notes.push({ pc: seg.pc, start: seg.start, end: seg.last + CFG.frameMs, phraseEnd: false, stab });
       return true;
     }
     return false;
   }
 
-  // Une mesure toutes les ~20 ms. freq = null si rien.
+  // Une mesure toutes les ~20 ms. freq = 0 si rien.
   feed(t, freq, clarity, rms) {
     if (this.prevT !== null) this.listenMs += Math.max(0, Math.min(t - this.prevT, 100));
     this.prevT = t;
     this.now = t;
+    rms = rms || 0;
     let newNote = false;
 
-    const voiced = freq > 0 && clarity >= CFG.minClarity && rms >= CFG.minRms &&
+    const loud = rms >= Math.max(CFG.minRms, this.noise * CFG.noiseRatio);
+    const voiced = loud && freq > 0 && clarity >= CFG.minClarity &&
                    freq >= CFG.minFreq && freq <= CFG.maxFreq;
+    // bruit de fond : descend vite, remonte très lentement (pas pendant le chant)
+    if (!voiced) this.noise = rms < this.noise ? this.noise * 0.9 + rms * 0.1 : this.noise * 0.998 + Math.min(rms, 0.05) * 0.002;
+
     if (voiced) {
-      const midi = 69 + 12 * Math.log2(freq / 440);
+      const raw = 69 + 12 * Math.log2(freq / 440);
+      if (t - this.lastVoiced > CFG.breakMs && this.run === 0) this.med = [];
+      this.run++;
+      this.med.push(raw);
+      if (this.med.length > CFG.medianFrames) this.med.shift();
+      const sorted = this.med.slice().sort((a, b) => a - b);
+      const midi = sorted[sorted.length >> 1];
       const mc = midi - this.offset / 100;
-      const r = Math.round(mc);
-      const pc = ((r % 12) + 12) % 12;
-      this.livePc = pc;
-      this.lastVoiced = t;
-      this.needPhraseFlag = false;
+      const m = this.cur && Math.abs(mc - this.cur.m) < CFG.stickSemi ? this.cur.m : Math.round(mc);
+      const pc = ((m % 12) + 12) % 12;
+      // un son parasite isolé n'interrompt pas un silence : il faut au moins 3 mesures nettes (60 ms)
+      if (this.run >= 3) { this.lastVoiced = t; this.needPhraseFlag = false; }
 
       if (!this.cur) {
-        this.cur = { pc, start: t, last: t, counted: false };
-      } else if (pc === this.cur.pc) {
-        this.cur.last = t;
+        this.cur = { m, pc, start: t, last: t, counted: false, dev: 0, n: 0 };
+      } else if (m === this.cur.m) {
+        const c = this.cur;
+        c.last = t;
         this.pend = null;
-        // calibration : moyenne circulaire des écarts (cents) sur les notes tenues
-        if (this._dur(this.cur) > CFG.holdMs) {
+        const dev = Math.abs(mc - m);
+        c.dev += dev; c.n++;
+        // calibration : moyenne circulaire des écarts (cents) sur les notes tenues et stables
+        if (this._dur(c) > CFG.holdMs && dev < CFG.glideSemi) {
           const a = 2 * Math.PI * (midi - Math.round(midi));
           this.calC = this.calC * 0.995 + Math.cos(a);
           this.calS = this.calS * 0.995 + Math.sin(a);
           this.offset = Math.atan2(this.calS, this.calC) * 100 / (2 * Math.PI);
         }
       } else {
-        if (!this.pend || this.pend.pc !== pc) this.pend = { pc, start: t, last: t, counted: true };
-        else this.pend.last = t;
+        if (!this.pend || this.pend.m !== m) this.pend = { m, pc, start: t, last: t, counted: true, dev: 0, n: 0 };
+        else { this.pend.last = t; this.pend.dev += Math.abs(mc - m); this.pend.n++; }
         if (this._dur(this.pend) >= CFG.holdMs) {
           this._commit(this.cur);
           this.cur = this.pend;
@@ -281,7 +319,9 @@ class KeyEngine {
         this.cur.counted = true;
         newNote = true;
       }
+      this.livePc = this.cur && this.cur.counted ? this.cur.pc : pc;
     } else {
+      this.run = 0;
       this.livePc = null;
       const gap = t - this.lastVoiced;
       if (this.cur && gap > CFG.breakMs) {
@@ -306,11 +346,14 @@ class KeyEngine {
 
   histogram() {
     const h = new Array(12).fill(0);
-    const add = (pc, d, phraseEnd) => {
-      h[pc] += d * (d > CFG.longMs ? 2 : 1) * (phraseEnd ? 2 : 1);
+    const span = CFG.windowMs - CFG.fadeFromMs;
+    const add = (pc, d, phraseEnd, stab, end) => {
+      const age = this.now - end;
+      const fade = age <= CFG.fadeFromMs ? 1 : Math.max(0, (CFG.windowMs - age) / span);
+      h[pc] += d * (d > CFG.longMs ? 2 : 1) * (phraseEnd ? 2 : 1) * stab * fade;
     };
-    for (const n of this.notes) add(n.pc, n.end - n.start, n.phraseEnd);
-    if (this.cur && this._dur(this.cur) >= CFG.holdMs) add(this.cur.pc, this._dur(this.cur), false);
+    for (const n of this.notes) add(n.pc, n.end - n.start, n.phraseEnd, n.stab, n.end);
+    if (this.cur && this._dur(this.cur) >= CFG.holdMs) add(this.cur.pc, this._dur(this.cur), false, 1, this.now);
     return h;
   }
 
@@ -319,23 +362,48 @@ class KeyEngine {
     this.distinct = h.filter(v => v > 0).length;
     if (this.distinct < 2) { this.rank = null; return; }
     this.rank = rankKeys(h);
-    this.gap = this.rank[0].r - this.rank[1].r;
-    const best = this.rank[0].id;
-    const cand = this.gap >= CFG.sureGap ? best : null;
-    if (cand !== this.cand) { this.cand = cand; this.candSince = t; }
-    const held = cand !== null ? t - this.candSince : 0;
+    const top = this.rank[0];
+    this.gap = top.r - this.rank[1].r;
 
     if (this.stage === 0 && this.listenMs >= CFG.ideaMs && this.distinct >= CFG.ideaNotes) this.stage = 1;
+    if (this.stage === 0) return;
+
     if (this.stage === 1) {
-      this.shown = best;
-      if (cand !== null && held >= CFG.sureMs) { this.stage = 2; this.shown = cand; }
-    } else if (this.stage === 2) {
-      if (cand !== null && cand !== this.shown && held >= CFG.switchMs) this.shown = cand;
+      const cand = this.gap >= CFG.sureGap ? top.id : null;
+      if (cand !== this.cand) { this.cand = cand; this.candSince = t; }
+      const phrases = this.notes.reduce((k, n) => k + (n.phraseEnd ? 1 : 0), 0);
+      const enough = this.distinct >= CFG.sureNotes && phrases >= CFG.surePhrases;
+      const lead = this.gap >= CFG.sureLongGap ? top.id : null;
+      if (lead !== this.lead) { this.lead = lead; this.leadSince = t; }
+      const sure = cand !== null && t - this.candSince >= CFG.sureMs;
+      const sureLong = lead !== null && t - this.leadSince >= CFG.sureLongMs;
+      if (enough && (sure || sureLong)) {
+        this.stage = 2; this.shown = top.id; this.chal = null;
+        return;
+      }
+      // première idée, avec un peu d'hystérésis pour éviter le clignotement
+      if (this.shown === null || top.id === this.shown) { this.shown = top.id; this.chal = null; }
+      else if (this.chal !== top.id) { this.chal = top.id; this.chalSince = t; }
+      else if (t - this.chalSince >= CFG.ideaHoldMs) { this.shown = top.id; this.chal = null; }
+      return;
     }
+
+    // tonalité sûre : elle ne change que si une autre la dépasse nettement et longtemps
+    if (top.id === this.shown) { this.chal = null; return; }
+    const rShown = this.rank.find(k => k.id === this.shown).r;
+    const rel = sameNotes(top.id, this.shown);
+    const need = rel ? CFG.relSwitchGap : CFG.switchGap;
+    const hold = rel ? CFG.relSwitchMs : CFG.switchMs;
+    if (top.r - rShown < need) { this.chal = null; return; }
+    if (this.chal !== top.id) { this.chal = top.id; this.chalSince = t; this.chalNeed = hold; }
+    else if (t - this.chalSince >= hold) { this.shown = top.id; this.chal = null; }
   }
 
   confidence() {
-    if (this.stage === 2) return 100;
+    if (this.stage === 2) {
+      const threat = this.chal !== null ? Math.min(1, (this.now - this.chalSince) / this.chalNeed) : 0;
+      return 100 - Math.round(30 * threat);
+    }
     const pre = Math.min(1, this.listenMs / CFG.ideaMs) * Math.min(1, this.distinct / CFG.ideaNotes);
     if (this.stage === 0) return Math.round(30 * pre);
     const g = Math.min(1, this.gap / CFG.sureGap);
@@ -346,7 +414,7 @@ class KeyEngine {
   state() {
     return {
       stage: this.stage,
-      key: this.shown !== null ? keyInfo(this.shown) : null,
+      key: this.shown !== null && this.stage > 0 ? keyInfo(this.shown) : null,
       confidence: this.confidence(),
       seconds: this.listenMs / 1000,
       livePc: this.livePc,
@@ -399,7 +467,8 @@ class KeyEngine {
   function analyse(buf, sr, t) {
     let s = 0;
     for (let i = 0; i < buf.length; i += 4) s += buf[i] * buf[i];
-    if (Math.sqrt(s / (buf.length / 4)) < CFG.minRms) latest = engine.feed(t, 0, 0, 0);
+    const level = Math.sqrt(s / (buf.length / 4));
+    if (level < CFG.minRms) latest = engine.feed(t, 0, 0, level);
     else {
       const r = yin(buf, sr, CFG.minFreq, CFG.maxFreq);
       latest = engine.feed(t, r.freq, r.clarity, r.rms);
