@@ -19,7 +19,10 @@ main{display:flex;flex-direction:column;align-items:center;width:100%;max-width:
 .meter i{display:block;height:100%;width:0;background:var(--wait);transition:width .2s,background .2s}
 .meter.ok i{background:var(--ok)}
 .info{display:flex;justify-content:space-between;width:100%;font-size:14px;color:var(--mute);margin-top:6px}
-#note{font-size:20px;margin-top:18px;min-height:1.4em}
+#note{font-size:20px;margin-top:16px;min-height:1.4em}#note b{color:var(--felt);font-size:26px}
+.notes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;width:100%;margin-top:12px}
+.notes span{padding:7px 0;border-radius:10px;border:2px solid transparent;background:var(--line);color:var(--mute);font-size:14px;font-weight:600;transition:background .2s,color .2s}
+.notes span.on{background:var(--felt);color:#fff}.notes span.in{border-color:var(--ok)}
 #go{width:190px;height:190px;border-radius:50%;border:0;background:var(--felt);color:#fff;font-size:24px;font-weight:800;margin-top:22px;box-shadow:0 12px 30px -12px #8c1d3a;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #go.on{background:#c2385a;animation:p 1.4s ease-in-out infinite}
 @keyframes p{50%{transform:scale(.95)}}
@@ -35,6 +38,8 @@ button:focus-visible{outline:3px solid var(--wait);outline-offset:3px}
   <div id="st">Appuie sur Écouter</div>
   <div class="meter" id="meter"><i id="bar"></i></div>
   <div class="info"><span id="conf">Sûreté 0 %</span><span id="time">0 s</span></div>
+  <div id="note">Note chantée : <b>—</b></div>
+  <div class="notes" id="notes" aria-label="Notes entendues"></div>
   <button id="go">Écouter</button>
   <button id="rst">Nouveau morceau</button>
   <div id="err" role="alert"></div>
@@ -108,7 +113,7 @@ function Engine(){
   E.reset();
   const WIN=20000,FADE=12000,MIN_HOLD=80,LONG=400,PHRASE_GAP=150;
   // stabilité de l'affichage
-  const IDEA_HOLD=600,SURE_GAP=0.08,SURE_MS=1500,LEAD_GAP=0.03,LEAD_MS=4000,SWITCH_GAP=0.08,SWITCH_MS=5000,FIT=0.06,AMBIG_MS=7000;
+  const IDEA_HOLD=600,SURE_GAP=0.08,SURE_MS=1500,LEAD_GAP=0.03,LEAD_MS=4000,SWITCH_GAP=0.08,SWITCH_MS=5000,FIT=0.06,AMBIG_MS=4000,REST_N=1,REST_FRAC=0.6,REST_MS=1500;
   function endNote(bySilence){const n=E.cur;if(!n)return;
     if(n.dur>=MIN_HOLD){if(n.dur>LONG)E.events.push({t:E.t,pc:n.pc,w:n.dur});if(bySilence)E.ends.push({t:E.t,pc:n.pc,w:Math.min(n.dur,1500)})}
     E.cur=null}
@@ -130,7 +135,7 @@ function Engine(){
     }else{E.silence+=dt;E.live=null;if(E.cur&&E.silence>=PHRASE_GAP)endNote(true)}
     if(E.t-E.lastRank>=50){E.lastRank=E.t;E.decide()}
   };
-  E.decide=()=>{const h=E.hist(),distinct=h.filter(x=>x>0).length;E.distinct=distinct;
+  E.decide=()=>{const h=E.hist(),distinct=h.filter(x=>x>0).length;E.distinct=distinct;E.h=h;
     if(E.firstT===null)return;
     const listen=E.t-E.firstT;
     if(listen<2000||distinct<4){return}
@@ -160,8 +165,11 @@ function Engine(){
       else if(E.chal!==gam.pc){E.chal=gam.pc;E.chalSince=E.t}
       else if(E.t-E.chalSince>=IDEA_HOLD){E.shown=gam;E.chal=null}
       // sûre : nette avance tenue 1,5 s, ou même gamme en tête 4 s d'affilée
-      // si une autre gamme contient aussi toutes les notes entendues : il faut rester en tête 7 s
-      const ok=(E.ambig?(lead!==null&&E.t-E.leadSince>=AMBIG_MS):
+      // si une autre gamme contient aussi toutes les notes entendues : il faut rester en tête 4 s,
+      // ou 1,5 s si une phrase s'est terminée sur la note de base de cette gamme (indice fort)
+      const rest=es?ev[gam.pc]/es:0,restN=E.ends.filter(e=>e.pc===gam.pc).length;
+      const ambigMs=restN>=REST_N&&rest>=REST_FRAC?REST_MS:AMBIG_MS;
+      const ok=(E.ambig?(lead!==null&&E.t-E.leadSince>=ambigMs):
         ((cand!==null&&E.t-E.candSince>=SURE_MS)||(lead!==null&&E.t-E.leadSince>=LEAD_MS)));
       if(ok){E.sure=true;E.shown=gam;E.chal=null;E.threat=0}
       return}
@@ -176,7 +184,7 @@ function Engine(){
     E.threat=Math.min(1,(E.t-E.chalSince)/SWITCH_MS);
     if(E.t-E.chalSince>=SWITCH_MS){E.shown=gam;E.chal=null;E.threat=0}
   };
-  E.state=()=>({shown:E.shown,sure:E.sure,margin:E.margin,live:E.live,listen:E.firstT===null?0:E.t-E.firstT,ambig:E.ambig,threat:E.threat});
+  E.state=()=>({shown:E.shown,sure:E.sure,margin:E.margin,live:E.live,listen:E.firstT===null?0:E.t-E.firstT,ambig:E.ambig,threat:E.threat,h:E.h||null});
   return E;
 }
 /*CORE-END*/
@@ -185,7 +193,14 @@ function Engine(){
 const $=id=>document.getElementById(id);
 const eng=Engine();let ac=null,stream=null,an=null,timer=null,start=0,lastT=0;
 const N=2048,buf=new Float32Array(N);let an2=null,fb=null,mg=null,lvl=0;
+// rangée des 12 notes : remplie = entendue, bord vert = dans la gamme affichée
+const chips=NOTES_FR.map(n=>{const e=document.createElement('span');e.textContent=n;$('notes').appendChild(e);return e});
+function renderNotes(s){const h=s.h,mx=h?Math.max(...h):0,G=[0,2,4,5,7,9,11];
+  chips.forEach((e,i)=>{const on=mx>0&&h[i]>=0.12*mx;e.classList.toggle('on',on);e.style.opacity=on?0.45+0.55*h[i]/mx:1;
+    e.classList.toggle('in',!!s.shown&&G.includes((i-s.shown.pc+12)%12))})}
 function render(){const s=eng.state();
+  $('note').innerHTML='Note chantée : <b>'+(s.live!==null&&s.live>=0?NOTES_FR[s.live]:'—')+'</b>';
+  renderNotes(s);
   $('time').textContent=Math.round((performance.now()-start)/1000)+' s';
   const pct=Math.max(0,Math.min(100,Math.round(s.margin/0.2*100)));
   if(!s.shown){$('st').textContent=lvl<3?'Je n’entends rien : rapproche le téléphone':'J’entends ('+lvl+' %)… continue';$('st').className='';$('bar').style.width='0';$('conf').textContent='Sûreté 0 %';return}
@@ -193,8 +208,10 @@ function render(){const s=eng.state();
   $('key').textContent=NOTES_FR[k.pc];
   $('mode').textContent='Gamme de '+NOTES_FR[k.pc]+' ('+NOTES_EN[k.pc]+')';
   $('st').textContent=s.sure?'Tonalité sûre ✓':s.ambig?'Première idée… il manque une note pour trancher':'Première idée…';$('st').className=s.sure?'ok':'wait';
-  $('meter').classList.toggle('ok',s.sure);$('bar').style.width=(s.sure?Math.max(pct,70):Math.min(pct,69))+'%';
-  $('conf').textContent='Sûreté '+(s.sure?Math.max(pct,70):Math.min(pct,69))+' %';
+  // une fois sûre : 100 %, et ça ne baisse que si une autre gamme commence vraiment à la menacer
+  const shownPct=s.sure?100-Math.round(30*(s.threat||0)):Math.min(pct,95);
+  $('meter').classList.toggle('ok',s.sure);$('bar').style.width=shownPct+'%';
+  $('conf').textContent='Sûreté '+shownPct+' %';
 }
 function tick(){const now=performance.now(),dt=Math.min(100,now-lastT);lastT=now;
   an.getFloatTimeDomainData(buf);let rms=0;for(let i=0;i<N;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/N);
@@ -206,7 +223,9 @@ function tick(){const now=performance.now(),dt=Math.min(100,now-lastT);lastT=now
     if(c){const mxv=Math.max(...c);lastPc=mxv>=0.6?c.indexOf(mxv):-1}}
   eng.push(lastPc,dt);
   render()}
-let cc=0,peak=0,lastPc=null;
+let cc=0,peak=0,lastPc=null,wake=null;
+async function keepAwake(){try{if(navigator.wakeLock&&timer&&!document.hidden)wake=await navigator.wakeLock.request('screen')}catch(_){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)keepAwake()});
 async function startMic(){$('err').textContent='';
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('err').textContent='Micro indisponible : ouvre l’appli depuis son lien https.';return}
   try{
@@ -214,13 +233,13 @@ async function startMic(){$('err').textContent='';
     ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
     an=ac.createAnalyser();an.fftSize=N;an.smoothingTimeConstant=0;const src=ac.createMediaStreamSource(stream);src.connect(an);
     an2=ac.createAnalyser();an2.fftSize=8192;an2.smoothingTimeConstant=0.3;src.connect(an2);fb=new Float32Array(an2.frequencyBinCount);mg=new Float32Array(an2.frequencyBinCount);
-    start=lastT=performance.now();timer=setInterval(tick,20);
+    start=lastT=performance.now();timer=setInterval(tick,20);keepAwake();
     $('go').textContent='Stop';$('go').classList.add('on');$('st').textContent='J’écoute…';$('st').className='';
   }catch(e){$('err').textContent=e&&e.name==='NotAllowedError'?'Autorise le micro dans les réglages du navigateur.':'Impossible d’ouvrir le micro.';stopMic()}}
-function stopMic(){clearInterval(timer);timer=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(ac)try{ac.close()}catch(_){}ac=null;
+function stopMic(){clearInterval(timer);timer=null;if(wake){wake.release().catch(()=>{});wake=null}if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(ac)try{ac.close()}catch(_){}ac=null;
   $('go').textContent='Écouter';$('go').classList.remove('on');if(!eng.state().shown){$('st').textContent='Appuie sur Écouter';$('st').className=''}}
 $('go').onclick=()=>timer?stopMic():startMic();
-$('rst').onclick=()=>{eng.reset();peak=0;lastPc=null;start=performance.now();$('key').textContent='—';$('mode').textContent='';
+$('rst').onclick=()=>{eng.reset();peak=0;lastPc=null;start=performance.now();$('key').textContent='—';$('mode').textContent='';renderNotes(eng.state());$('note').innerHTML='Note chantée : <b>—</b>';
   $('bar').style.width='0';$('conf').textContent='Sûreté 0 %';  $('st').textContent=timer?'J’écoute…':'Appuie sur Écouter';$('st').className=''};
 }
 </script>
